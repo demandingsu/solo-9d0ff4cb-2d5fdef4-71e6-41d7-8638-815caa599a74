@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>喷绘制模 · 双纸模分孔</title>
+<style>
+  :root {
+    --ink: #1f2933;
+    --muted: #6b7280;
+    --line: #cbd2d9;
+    --paint: #3b82f6;
+    --hole-a: #dc2626;
+    --hole-b: #7c3aed;
+    --paper: #fdf6e3;
+    --bg: #f4f6f8;
+    --warn: #b45309;
+    --warn-bg: #fef3c7;
+    --ok-bg: #ecfdf5;
+    --ok: #047857;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px;
+    font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    color: var(--ink); background: var(--bg);
+  }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 13px; margin-bottom: 20px; }
+  .layout { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-start; }
+  .card {
+    background: #fff; border: 1px solid var(--line); border-radius: 10px;
+    padding: 18px;
+  }
+  .card h2 { font-size: 16px; margin: 0 0 12px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  button, select {
+    font: inherit; padding: 6px 12px; border-radius: 6px;
+    border: 1px solid var(--line); background: #fff; cursor: pointer;
+  }
+  button:hover { border-color: var(--ink); }
+  button.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+  button.mode.active { outline: 2px solid var(--ink); outline-offset: 1px; }
+  .mode.paint.active { background: #dbeafe; }
+  .mode.cut-a.active { background: #fee2e2; }
+  .mode.cut-b.active { background: #ede9fe; }
+  .mode.erase.active { background: #f3f4f6; }
+  .hint { font-size: 12px; color: var(--muted); margin: 8px 0 0; }
+  .counter { font-size: 13px; margin-left: auto; align-self: center; }
+  .counter.over { color: var(--hole-a); font-weight: 600; }
+
+  .grid {
+    display: grid; gap: 2px; background: var(--line);
+    border: 2px solid var(--ink); padding: 2px;
+    width: max-content; user-select: none; touch-action: manipulation;
+  }
+  .cell {
+    width: 40px; height: 40px; background: #fff; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11px; color: #fff;
+  }
+  .cell.colored { background: var(--paint); }
+  .cell.cut-a { background: var(--hole-a); }
+  .cell.cut-b { background: var(--hole-b); }
+  .cell.cut-a::after { content: "A剪"; }
+  .cell.cut-b::after { content: "B剪"; }
+
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px;
+            color: var(--muted); margin-top: 10px; }
+  .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px;
+            vertical-align: -1px; margin-right: 4px; border: 1px solid var(--line); }
+
+  .rules { font-size: 12.5px; color: var(--muted); margin-top: 14px;
+           line-height: 1.7; max-width: 380px; }
+  .rules code { background: #f3f4f6; padding: 1px 5px; border-radius: 4px; }
+
+  #result { min-width: 360px; }
+  .stencils { display: flex; gap: 20px; flex-wrap: wrap; }
+  .stencil h3 { font-size: 14px; margin: 0 0 8px; }
+  .mini-grid {
+    display: grid; gap: 1px; background: var(--line);
+    border: 2px solid var(--ink); padding: 1px; width: max-content;
+  }
+  .mini-cell { width: 30px; height: 30px; background: var(--paper);
+               display: flex; align-items: center; justify-content: center;
+               font-size: 10px; }
+  .mini-cell.hole-new { background: #fca5a5; color: #7f1d1d; }
+  .mini-cell.hole-exist { background: var(--ink); color: #fff; }
+  .mini-cell.white-paper { box-shadow: inset 0 0 0 2px #e7dcb8; }
+  .banner { padding: 10px 14px; border-radius: 8px; font-size: 13.5px;
+            margin-bottom: 14px; line-height: 1.6; }
+  .banner.unsat { background: var(--warn-bg); color: var(--warn);
+                  border: 1px solid #fcd34d; }
+  .banner.error { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+  .banner.ok { background: var(--ok-bg); color: var(--ok);
+               border: 1px solid #6ee7b7; }
+  .muted { color: var(--muted); font-size: 12px; }
+  .cut-list { font-size: 12px; color: var(--muted); margin-top: 8px;
+              line-height: 1.7; max-width: 260px; word-break: break-all; }
+  .samples { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+</style>
+</head>
+<body>
+  <h1>喷绘制模 · 双纸模分孔试排</h1>
+  <div class="sub">画单色格图、登记两张纸模已剪的孔，系统保留已剪孔并给出还需剪的位置。</div>
+
+  <div class="layout">
+    <div class="card">
+      <h2>① 画图 / 登记已剪孔</h2>
+      <div class="samples">
+        <button type="button" data-sample="heart">样例：心形 6×6（可排）</button>
+        <button type="button" data-sample="ring">样例：纸环 5×5（可排）</button>
+        <button type="button" data-sample="ring-cut">样例：纸环补记已剪孔（无解）</button>
+      </div>
+      <div class="toolbar">
+        <label>边长
+          <select id="size">
+            <option>1</option><option>2</option><option>3</option>
+            <option>4</option><option selected>5</option><option>6</option>
+            <option>7</option><option>8</option>
+          </select>
+        </label>
+        <button type="button" class="mode paint active" data-mode="paint">画/擦上色格</button>
+        <button type="button" class="mode cut-a" data-mode="a">登记 A 已剪孔</button>
+        <button type="button" class="mode cut-b" data-mode="b">登记 B 已剪孔</button>
+        <button type="button" class="mode erase" data-mode="erase">橡皮</button>
+        <button type="button" id="clear">清空</button>
+        <span class="counter" id="counter">上色 0/24</span>
+      </div>
+      <div id="editor" class="grid" aria-label="格图编辑器"></div>
+      <p class="hint">先点出上色格，再用「登记」模式在格上标记已剪孔；已剪孔只能落在上色格上。任何改动都会撤下旧版试排结果。</p>
+      <div class="legend">
+        <span><span class="swatch" style="background:var(--paint)"></span>上色格</span>
+        <span><span class="swatch" style="background:var(--hole-a)"></span>A 已剪</span>
+        <span><span class="swatch" style="background:var(--hole-b)"></span>B 已剪</span>
+        <span><span class="swatch" style="background:#fff"></span>留白（两张都留纸）</span>
+      </div>
+      <div class="toolbar" style="margin-top:14px">
+        <button type="button" class="primary" id="solve">试排（保留已剪孔求解）</button>
+      </div>
+      <div class="rules">
+        规则：① 网格 ≤ 8×8、上色格 ≤ 24；② 每个上色格恰在一张纸模开孔；
+        ③ 留白格两张都留纸；④ 每张纸模余纸须沿格边连到外圈固定纸框，
+        不能剪出被孔围死的孤岛纸；⑤ 排不出时保留当前输入并提示无解。
+      </div>
+    </div>
+
+    <div class="card" id="result-card">
+      <h2>② 试排结果</h2>
+      <div id="result"><p class="muted">尚未试排。可点上方样例后再点「试排」。</p></div>
+    </div>
+  </div>
+
+<script>
+const MAX_COLORED = 24;
+const editor = document.getElementById("editor");
+const sizeSel = document.getElementById("size");
+const counterEl = document.getElementById("counter");
+const resultEl = document.getElementById("result");
+
+let size = 5;
+let colored = new Set();   // "r,c"
+let cutsA = new Set();
+let cutsB = new Set();
+let mode = "paint";
+
+const key = (r, c) => r + "," + c;
+const parseKey = k => k.split(",").map(Number);
+
+const SAMPLES = {
+  heart: {
+    size: 6,
+    colored: [
+      [0,1],[0,2],[0,4],[0,5],
+      [1,0],[1,1],[1,2],[1,3],[1,4],[1,5],
+      [2,0],[2,1],[2,2],[2,3],[2,4],[2,5],
+      [3,1],[3,2],[3,3],[3,4],
+      [4,2],[4,3],
+      [5,3]
+    ],
+    cutsA: [], cutsB: []
+  },
+  ring: {
+    size: 5,
+    colored: [[1,1],[1,2],[1,3],[2,1],[2,3],[3,1],[3,2],[3,3]],
+    cutsA: [], cutsB: []
+  },
+  "ring-cut": {
+    size: 5,
+    colored: [[1,1],[1,2],[1,3],[2,1],[2,3],[3,1],[3,2],[3,3]],
+    cutsA: [[1,2],[2,1],[2,3],[3,2]],
+    cutsB: []
+  }
+};
+
+function loadSample(name) {
+  const s = SAMPLES[name];
+  size = s.size;
+  sizeSel.value = String(size);
+  colored = new Set(s.colored.map(([r, c]) => key(r, c)));
+  cutsA = new Set(s.cutsA.map(([r, c]) => key(r, c)));
+  cutsB = new Set(s.cutsB.map(([r, c]) => key(r, c)));
+  invalidateResult();
+  render();
+}
+
+function invalidateResult() {
+  // 改图或补记开孔即撤下旧图结果
+  resultEl.innerHTML = '<p class="muted">输入已变更，旧版试排已撤下，请重新试排。</p>';
+}
+
+function render() {
+  editor.style.gridTemplateColumns = `repeat(${size}, 40px)`;
+  editor.innerHTML = "";
+  for (let r = 0; r < size; r++) {
+    for (let c = 0; c < size; c++) {
+      const k = key(r, c);
+      const cell = document.createElement("div");
+      cell.className = "cell";
+      if (colored.has(k)) cell.classList.add("colored");
+      if (cutsA.has(k)) cell.classList.add("cut-a");
+      if (cutsB.has(k)) cell.classList.add("cut-b");
+      cell.addEventListener("click", () => onCellClick(r, c));
+      editor.appendChild(cell);
+    }
+  }
+  counterEl.textContent = `上色 ${colored.size}/${MAX_COLORED}`;
+  counterEl.classList.toggle("over", colored.size > MAX_COLORED);
+}
+
+function onCellClick(r, c) {
+  const k = key(r, c);
+  invalidateResult();
+  if (mode === "paint") {
+    if (colored.has(k)) {
+      colored.delete(k);
+      cutsA.delete(k);
+      cutsB.delete(k);
+    } else {
+      if (colored.size >= MAX_COLORED) {
+        alert(`上色格最多 ${MAX_COLORED} 个，请先擦掉一些格。`);
+        return;
+      }
+      colored.add(k);
+    }
+  } else if (mode === "a" || mode === "b") {
+    if (!colored.has(k)) {
+      alert("已剪孔只能标在上色格上，请先用「画/擦上色格」画出该格。");
+      return;
+    }
+    const mine = mode === "a" ? cutsA : cutsB;
+    const other = mode === "a" ? cutsB : cutsA;
+    if (mine.has(k)) mine.delete(k);
+    else { mine.add(k); other.delete(k); }
+  } else if (mode === "erase") {
+    colored.delete(k);
+    cutsA.delete(k);
+    cutsB.delete(k);
+  }
+  render();
+}
+
+document.querySelectorAll("button.mode").forEach(btn => {
+  btn.addEventListener("click", () => {
+    mode = btn.dataset.mode;
+    document.querySelectorAll("button.mode").forEach(b =>
+      b.classList.toggle("active", b === btn));
+  });
+});
+
+sizeSel.addEventListener("change", () => {
+  size = Number(sizeSel.value);
+  colored.clear(); cutsA.clear(); cutsB.clear();
+  invalidateResult();
+  render();
+});
+
+document.getElementById("clear").addEventListener("click", () => {
+  colored.clear(); cutsA.clear(); cutsB.clear();
+  invalidateResult();
+  render();
+});
+
+document.querySelectorAll("[data-sample]").forEach(btn =>
+  btn.addEventListener("click", () => loadSample(btn.dataset.sample)));
+
+function toList(set) {
+  return [...set].map(parseKey).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+}
+
+function renderStencil(title, sheet, coloredSet) {
+  const existing = new Set(sheet.existing.map(([r, c]) => key(r, c)));
+  const fresh = new Set(sheet.new.map(([r, c]) => key(r, c)));
+  const wrap = document.createElement("div");
+  wrap.className = "stencil";
+  const h = document.createElement("h3");
+  h.textContent = title;
+  wrap.appendChild(h);
+
+  const grid = document.createElement("div");
+  grid.className = "mini-grid";
+  grid.style.gridTemplateColumns = `repeat(${size}, 30px)`;
+  for (let r = 0; r < size; r++) {
+    for (let c = 0; c < size; c++) {
+      const k = key(r, c);
+      const cell = document.createElement("div");
+      cell.className = "mini-cell";
+      if (existing.has(k)) { cell.classList.add("hole-exist"); cell.textContent = "已剪"; }
+      else if (fresh.has(k)) { cell.classList.add("hole-new"); cell.textContent = "新剪"; }
+      else if (!coloredSet.has(k)) { cell.classList.add("white-paper"); }
+      grid.appendChild(cell);
+    }
+  }
+  wrap.appendChild(grid);
+  const list = document.createElement("div");
+  list.className = "cut-list";
+  list.textContent = `还要剪 ${sheet.new.length} 格：` +
+    (sheet.new.length ? sheet.new.map(p => `(${p[0]},${p[1]})`).join(" ") : "无");
+  wrap.appendChild(list);
+  return wrap;
+}
+
+function renderResult(data) {
+  resultEl.innerHTML = "";
+  if (data.status === "unsat") {
+    const b = document.createElement("div");
+    b.className = "banner unsat";
+    b.textContent = "无解：" + (data.reason || "当前输入下不存在可行分孔方案。") +
+      " 输入已保留，可修改已剪孔或图案后重新试排。";
+    resultEl.appendChild(b);
+    return;
+  }
+  if (data.status === "error") {
+    const b = document.createElement("div");
+    b.className = "banner error";
+    b.textContent = "输入有误：" + data.message;
+    resultEl.appendChild(b);
+    return;
+  }
+  const b = document.createElement("div");
+  b.className = "banner ok";
+  b.textContent = "试排成功：已剪孔全部保留，深色为已剪、浅红为这一版还要剪的位置。" +
+    (data.note ? " " + data.note : "");
+  resultEl.appendChild(b);
+
+  const row = document.createElement("div");
+  row.className = "stencils";
+  row.appendChild(renderStencil("纸模 A", data.solution.A, colored));
+  row.appendChild(renderStencil("纸模 B", data.solution.B, colored));
+  resultEl.appendChild(row);
+
+  const legend = document.createElement("div");
+  legend.className = "legend";
+  legend.innerHTML =
+    '<span><span class="swatch" style="background:var(--ink)"></span>已剪孔（保留）</span>' +
+    '<span><span class="swatch" style="background:#fca5a5"></span>本版新剪</span>' +
+    '<span><span class="swatch" style="background:var(--paper)"></span>余纸（连外圈纸框）</span>';
+  resultEl.appendChild(legend);
+  if (typeof data.nodes === "number") {
+    const n = document.createElement("p");
+    n.className = "muted";
+    n.textContent = `搜索节点数：${data.nodes}`;
+    resultEl.appendChild(n);
+  }
+}
+
+document.getElementById("solve").addEventListener("click", async () => {
+  if (colored.size > MAX_COLORED) {
+    renderResult({status: "error", message: `上色格最多 ${MAX_COLORED} 个。`});
+    return;
+  }
+  resultEl.innerHTML = '<p class="muted">试排中…</p>';
+  try {
+    const resp = await fetch("/api/solve", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({
+        size,
+        colored: toList(colored),
+        cutsA: toList(cutsA),
+        cutsB: toList(cutsB)
+      })
+    });
+    const data = await resp.json();
+    renderResult(data);
+  } catch (err) {
+    renderResult({status: "error", message: "网络或服务异常：" + err});
+  }
+});
+
+render();
+</script>
+</body>
+</html>
